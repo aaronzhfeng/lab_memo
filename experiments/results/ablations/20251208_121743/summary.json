@@ -1,0 +1,50 @@
+{
+  "metadata": {
+    "experiment_name": "ablations",
+    "start_time": "2025-12-08T12:17:43.166437",
+    "end_time": "2025-12-08T12:17:59.586126",
+    "duration_seconds": 16.419689,
+    "status": "completed"
+  },
+  "metrics": {
+    "data": {
+      "n_train": 50,
+      "n_test": 200
+    },
+    "fno_model": {
+      "n_parameters": 1186113
+    },
+    "fno": {
+      "mean_rel_error_pct": "0.48224017",
+      "std_rel_error_pct": "0.89745235",
+      "mse": "0.00041873977",
+      "rmse": "0.020463131",
+      "training_epochs": 169,
+      "final_train_loss": 4.339025569303582e-05,
+      "final_val_loss": 6.496891001006588e-05
+    },
+    "physics_model": {
+      "n_parameters": 705
+    },
+    "physics": {
+      "mean_rel_error_pct": "36.848236",
+      "std_rel_error_pct": "47.347984",
+      "mse": "1.4697484",
+      "rmse": "1.2123318",
+      "training_epochs": 138,
+      "final_train_loss": 0.47461889187494916,
+      "final_val_loss": 1.6349798440933228
+    },
+    "summary": {
+      "fno_error_pct": "0.48224017",
+      "physics_error_pct": "36.848236",
+      "mlp_reference_error_pct": 4.0,
+      "fno_vs_mlp_ratio": "0.12056004",
+      "physics_vs_mlp_ratio": "9.212059"
+    }
+  },
+  "training_epochs": {
+    "fno_training": 169,
+    "physics_training": 138
+  }
+}

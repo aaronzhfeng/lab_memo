@@ -4,6 +4,14 @@ L-Forgetting Experiment: Catastrophic forgetting prevention via EWC.
 
 Tasks: 3 wave dynamics tasks with different damping coefficients (γ = 0.1, 0.3, 0.6)
 Target: ≥ 85% average accuracy, < 5% forgetting with EWC
+
+This script saves comprehensive results including:
+- Training history per task (loss curves per epoch)
+- Accuracy trajectories across all tasks during sequential learning
+- Model checkpoints (baseline and EWC)
+- Predictions and targets for all tasks
+- Config snapshot
+- JSON summary with all metrics
 """
 
 import sys
@@ -24,6 +32,7 @@ from src.training.trainer import Trainer
 from src.training.ewc import EWC
 from src.utils.seed import set_seed, get_device
 from src.utils.metrics import compute_classification_metrics, compute_forgetting
+from src.utils.logging import ExperimentLogger
 
 
 def create_task_data(generator, gamma, n_train, n_test, c_range, class_boundaries, seed):
@@ -56,6 +65,8 @@ def evaluate_all_tasks(model, test_loaders, device):
         for task_name, loader in test_loaders.items():
             correct = 0
             total = 0
+            all_preds = []
+            all_targets = []
             
             for x, y in loader:
                 x, y = x.to(device), y.to(device)
@@ -63,13 +74,19 @@ def evaluate_all_tasks(model, test_loaders, device):
                 preds = outputs.argmax(dim=1)
                 correct += (preds == y).sum().item()
                 total += len(y)
+                all_preds.extend(preds.cpu().numpy())
+                all_targets.extend(y.cpu().numpy())
             
-            results[task_name] = correct / total
+            results[task_name] = {
+                'accuracy': correct / total,
+                'predictions': np.array(all_preds),
+                'targets': np.array(all_targets)
+            }
     
     return results
 
 
-def run_sequential_training(model, train_loaders, test_loaders, config, device, use_ewc=False):
+def run_sequential_training(model, train_loaders, test_loaders, config, device, use_ewc=False, logger=None, method_name="baseline"):
     """
     Run sequential training across tasks.
     
@@ -80,6 +97,8 @@ def run_sequential_training(model, train_loaders, test_loaders, config, device, 
         config: Configuration dict
         device: Training device
         use_ewc: Whether to use EWC regularization
+        logger: ExperimentLogger instance
+        method_name: Name for logging ("baseline" or "ewc")
         
     Returns:
         Dict with training history and final metrics
@@ -94,14 +113,21 @@ def run_sequential_training(model, train_loaders, test_loaders, config, device, 
     history = {
         'task_trained': [],
         'accuracies': [],  # List of dicts with accuracy on each task
+        'training_losses': {},  # Per-task training loss history
+        'all_task_accuracies': []  # Accuracy on all tasks after each task
     }
     
     for task_idx, task_name in enumerate(task_order):
         print(f"\n--- Training on Task {task_name} (γ = {config['l_forgetting']['tasks'][task_name]}) ---")
+        if logger:
+            logger.log_message(f"[{method_name}] Training on Task {task_name}")
         
         # Setup optimizer (fresh for each task)
         optimizer = torch.optim.Adam(model.parameters(), lr=train_cfg['lr'])
         criterion = nn.CrossEntropyLoss()
+        
+        # Track losses for this task
+        task_losses = []
         
         # Training loop
         model.train()
@@ -127,9 +153,14 @@ def run_sequential_training(model, train_loaders, test_loaders, config, device, 
                 total_loss += loss.item()
                 n_batches += 1
             
+            epoch_loss = total_loss / n_batches
+            task_losses.append(epoch_loss)
+            
             if (epoch + 1) % 10 == 0:
-                avg_loss = total_loss / n_batches
-                print(f"  Epoch {epoch + 1}/{train_cfg['epochs_per_task']}, Loss: {avg_loss:.4f}")
+                print(f"  Epoch {epoch + 1}/{train_cfg['epochs_per_task']}, Loss: {epoch_loss:.4f}")
+        
+        # Save task training losses
+        history['training_losses'][task_name] = task_losses
         
         # Consolidate task into EWC memory
         if ewc is not None:
@@ -137,13 +168,31 @@ def run_sequential_training(model, train_loaders, test_loaders, config, device, 
             ewc.consolidate(train_loaders[task_name])
         
         # Evaluate on all tasks
-        accuracies = evaluate_all_tasks(model, test_loaders, device)
+        eval_results = evaluate_all_tasks(model, test_loaders, device)
+        accuracies = {k: v['accuracy'] for k, v in eval_results.items()}
         history['task_trained'].append(task_name)
         history['accuracies'].append(accuracies)
+        history['all_task_accuracies'].append(eval_results)
         
         print(f"  Accuracies after Task {task_name}:")
         for t, acc in accuracies.items():
             print(f"    Task {t}: {acc*100:.1f}%")
+        
+        # Log to logger
+        if logger:
+            logger.log_metrics({
+                f"after_task_{task_name}_acc_A": accuracies['A'],
+                f"after_task_{task_name}_acc_B": accuracies['B'],
+                f"after_task_{task_name}_acc_C": accuracies['C'],
+            }, category=f"{method_name}_trajectory")
+    
+    # Save training histories per task
+    if logger:
+        for task_name, losses in history['training_losses'].items():
+            logger.log_training_history(
+                {'train_loss': losses},
+                name=f"{method_name}_task_{task_name}"
+            )
     
     return history
 
@@ -158,6 +207,12 @@ def main():
     set_seed(config['seed'])
     device = get_device()
     print(f"Using device: {device}")
+    
+    # Initialize logger
+    results_dir = Path(__file__).parent.parent / 'results'
+    logger = ExperimentLogger("l_forgetting", base_dir=results_dir, use_timestamp=True)
+    logger.log_config(config)
+    logger.log_message(f"Starting L-Forgetting experiment on device: {device}")
     
     # Config shortcuts
     data_cfg = config['data']
@@ -196,6 +251,16 @@ def main():
         test_datasets[task_name] = test_ds
         print(f"  Train: {len(train_ds)} samples, Test: {len(test_ds)} samples")
     
+    # Log data stats
+    logger.log_metrics({
+        "n_train_per_task": exp_cfg['n_train_per_task'],
+        "n_test_per_task": exp_cfg['n_test_per_task'],
+        "n_classes": exp_cfg['n_classes'],
+        "task_A_gamma": exp_cfg['tasks']['A'],
+        "task_B_gamma": exp_cfg['tasks']['B'],
+        "task_C_gamma": exp_cfg['tasks']['C'],
+    }, category="data")
+    
     # Create data loaders
     batch_size = exp_cfg['training']['batch_size']
     train_loaders = {
@@ -213,6 +278,7 @@ def main():
     print("\n" + "="*60)
     print("BASELINE: Sequential Training WITHOUT EWC")
     print("="*60)
+    logger.log_message("Starting BASELINE training")
     
     set_seed(config['seed'])  # Reset seed for fair comparison
     
@@ -222,7 +288,9 @@ def main():
         hidden_dims=exp_cfg['model']['hidden_dims']
     ).to(device)
     
-    print(f"Model parameters: {count_parameters(model_baseline):,}")
+    n_params = count_parameters(model_baseline)
+    print(f"Model parameters: {n_params:,}")
+    logger.log_metrics({"n_parameters": n_params}, category="model")
     
     baseline_history = run_sequential_training(
         model=model_baseline,
@@ -230,8 +298,22 @@ def main():
         test_loaders=test_loaders,
         config=config,
         device=device,
-        use_ewc=False
+        use_ewc=False,
+        logger=logger,
+        method_name="baseline"
     )
+    
+    # Save baseline model
+    logger.save_model(model_baseline, filename="baseline_final.pt")
+    
+    # Save baseline final predictions
+    baseline_final_eval = evaluate_all_tasks(model_baseline, test_loaders, device)
+    for task_name, eval_result in baseline_final_eval.items():
+        logger.log_predictions(
+            eval_result['predictions'],
+            eval_result['targets'],
+            split=f"baseline_task_{task_name}"
+        )
     
     # ============================================================
     # EWC
@@ -239,6 +321,7 @@ def main():
     print("\n" + "="*60)
     print("EWC: Sequential Training WITH Elastic Weight Consolidation")
     print("="*60)
+    logger.log_message("Starting EWC training")
     
     set_seed(config['seed'])  # Reset seed for fair comparison
     
@@ -254,8 +337,22 @@ def main():
         test_loaders=test_loaders,
         config=config,
         device=device,
-        use_ewc=True
+        use_ewc=True,
+        logger=logger,
+        method_name="ewc"
     )
+    
+    # Save EWC model
+    logger.save_model(model_ewc, filename="ewc_final.pt")
+    
+    # Save EWC final predictions
+    ewc_final_eval = evaluate_all_tasks(model_ewc, test_loaders, device)
+    for task_name, eval_result in ewc_final_eval.items():
+        logger.log_predictions(
+            eval_result['predictions'],
+            eval_result['targets'],
+            split=f"ewc_task_{task_name}"
+        )
     
     # ============================================================
     # RESULTS SUMMARY
@@ -296,14 +393,52 @@ def main():
     print(f"  Baseline: {baseline_forgetting*100:.1f}% (before: {baseline_A_before*100:.1f}%, after: {baseline_A_after*100:.1f}%)")
     print(f"  EWC:      {ewc_forgetting*100:.1f}% (before: {ewc_A_before*100:.1f}%, after: {ewc_A_after*100:.1f}%)")
     
-    print("\nValidation:")
-    print(f"  Average Accuracy (EWC) ≥ 85%: {ewc_avg*100:.1f}% {'✓ PASS' if ewc_avg >= 0.85 else '✗ FAIL'}")
-    print(f"  Forgetting (EWC) < 5%:        {ewc_forgetting*100:.1f}% {'✓ PASS' if ewc_forgetting < 0.05 else '✗ FAIL'}")
-    print(f"  EWC improves over Baseline:   {'✓ YES' if ewc_forgetting < baseline_forgetting else '✗ NO'}")
+    # Validation results
+    ewc_avg_pass = ewc_avg >= 0.85
+    ewc_forgetting_pass = ewc_forgetting < 0.05
+    ewc_improves = ewc_forgetting < baseline_forgetting
     
-    # Save results
-    results_dir = Path(__file__).parent.parent / 'results' / 'l_forgetting'
-    results_dir.mkdir(parents=True, exist_ok=True)
+    print("\nValidation:")
+    print(f"  Average Accuracy (EWC) ≥ 85%: {ewc_avg*100:.1f}% {'✓ PASS' if ewc_avg_pass else '✗ FAIL'}")
+    print(f"  Forgetting (EWC) < 5%:        {ewc_forgetting*100:.1f}% {'✓ PASS' if ewc_forgetting_pass else '✗ FAIL'}")
+    print(f"  EWC improves over Baseline:   {'✓ YES' if ewc_improves else '✗ NO'}")
+    
+    # Log all metrics
+    logger.log_metrics({
+        "avg_accuracy": baseline_avg,
+        "forgetting_A": baseline_forgetting,
+        "acc_A_before": baseline_A_before,
+        "acc_A_after": baseline_A_after,
+        "final_acc_A": baseline_final['A'],
+        "final_acc_B": baseline_final['B'],
+        "final_acc_C": baseline_final['C'],
+    }, category="baseline")
+    
+    logger.log_metrics({
+        "avg_accuracy": ewc_avg,
+        "forgetting_A": ewc_forgetting,
+        "acc_A_before": ewc_A_before,
+        "acc_A_after": ewc_A_after,
+        "final_acc_A": ewc_final['A'],
+        "final_acc_B": ewc_final['B'],
+        "final_acc_C": ewc_final['C'],
+        "lambda": config['l_forgetting']['ewc']['lambda'],
+    }, category="ewc")
+    
+    logger.log_metrics({
+        "ewc_avg_accuracy": ewc_avg,
+        "ewc_forgetting": ewc_forgetting,
+        "baseline_avg_accuracy": baseline_avg,
+        "baseline_forgetting": baseline_forgetting,
+        "ewc_avg_pass": ewc_avg_pass,
+        "ewc_forgetting_pass": ewc_forgetting_pass,
+        "ewc_improves_over_baseline": ewc_improves,
+        "target_avg_accuracy": 0.85,
+        "target_forgetting": 0.05,
+    }, category="summary")
+    
+    # Finalize logger
+    logger.finalize(status="completed")
     
     results = {
         'baseline': {
@@ -317,29 +452,12 @@ def main():
             'avg_accuracy': ewc_avg,
             'forgetting_A': ewc_forgetting,
             'history': ewc_history
-        }
+        },
+        'exp_dir': str(logger.exp_dir)
     }
-    
-    # Save as numpy
-    np.savez(
-        results_dir / 'results.npz',
-        baseline_avg=baseline_avg,
-        ewc_avg=ewc_avg,
-        baseline_forgetting=baseline_forgetting,
-        ewc_forgetting=ewc_forgetting,
-        baseline_A=baseline_final['A'],
-        baseline_B=baseline_final['B'],
-        baseline_C=baseline_final['C'],
-        ewc_A=ewc_final['A'],
-        ewc_B=ewc_final['B'],
-        ewc_C=ewc_final['C']
-    )
-    
-    print(f"\nResults saved to {results_dir}")
     
     return results
 
 
 if __name__ == '__main__':
     main()
-

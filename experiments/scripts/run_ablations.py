@@ -9,6 +9,13 @@ These ablations demonstrate that:
 Expected results:
 - FNO: ~28% error (vs MLP's ~4%)
 - Physics-informed: ~28% error (vs MLP's ~4%)
+
+This script saves comprehensive results including:
+- Training history (loss curves per epoch)
+- Model checkpoints
+- Predictions and targets
+- Config snapshot
+- JSON summary with all metrics
 """
 
 import sys
@@ -32,10 +39,11 @@ from src.models.physics_mlp import (
 )
 from src.utils.seed import set_seed, get_device
 from src.utils.metrics import compute_regression_metrics
+from src.utils.logging import ExperimentLogger
 
 
-def train_model(model, train_loader, val_loader, config, device, model_name="Model"):
-    """Generic training loop."""
+def train_model(model, train_loader, val_loader, config, device, model_name="Model", logger=None):
+    """Generic training loop with history tracking."""
     optimizer = torch.optim.Adam(
         model.parameters(),
         lr=config['lr'],
@@ -46,6 +54,12 @@ def train_model(model, train_loader, val_loader, config, device, model_name="Mod
     best_val_loss = float('inf')
     patience_counter = 0
     patience = config.get('patience', 50)
+    best_state = None
+    
+    history = {
+        'train_loss': [],
+        'val_loss': []
+    }
     
     for epoch in tqdm(range(config['epochs']), desc=f"Training {model_name}"):
         # Train
@@ -60,6 +74,7 @@ def train_model(model, train_loader, val_loader, config, device, model_name="Mod
             optimizer.step()
             train_loss += loss.item()
         train_loss /= len(train_loader)
+        history['train_loss'].append(train_loss)
         
         # Validate
         if val_loader is not None:
@@ -72,17 +87,23 @@ def train_model(model, train_loader, val_loader, config, device, model_name="Mod
                     loss = criterion(pred, y)
                     val_loss += loss.item()
             val_loss /= len(val_loader)
+            history['val_loss'].append(val_loss)
             
             if val_loss < best_val_loss:
                 best_val_loss = val_loss
                 patience_counter = 0
+                best_state = {k: v.clone() for k, v in model.state_dict().items()}
             else:
                 patience_counter += 1
                 if patience_counter >= patience:
                     print(f"\nEarly stopping at epoch {epoch + 1}")
                     break
     
-    return model
+    # Restore best model
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    
+    return model, history
 
 
 def evaluate_model(model, test_loader, device):
@@ -104,11 +125,12 @@ def evaluate_model(model, test_loader, device):
     return predictions, targets
 
 
-def run_fno_ablation(X_train, y_train, X_test, y_test, config, device):
+def run_fno_ablation(X_train, y_train, X_test, y_test, config, device, logger):
     """Run FNO ablation experiment."""
     print("\n" + "="*60)
     print("ABLATION 1: Fourier Neural Operator (FNO)")
     print("="*60)
+    logger.log_message("Starting FNO ablation")
     
     fno_config = config['ablations']['fno']
     data_config = config['data']
@@ -138,7 +160,9 @@ def run_fno_ablation(X_train, y_train, X_test, y_test, config, device):
         input_shape=(data_config['nt'], data_config['nx'])
     ).to(device)
     
-    print(f"FNO Parameters: {count_parameters(model):,}")
+    n_params = count_parameters(model)
+    print(f"FNO Parameters: {n_params:,}")
+    logger.log_metrics({"n_parameters": n_params}, category="fno_model")
     
     # Train
     train_config = {
@@ -146,24 +170,45 @@ def run_fno_ablation(X_train, y_train, X_test, y_test, config, device):
         'lr': fno_config['lr'],
         'patience': 30
     }
-    model = train_model(model, train_loader, val_loader, train_config, device, "FNO")
+    model, history = train_model(model, train_loader, val_loader, train_config, device, "FNO", logger)
+    
+    # Save training history
+    logger.log_training_history(history, name="fno_training")
+    
+    # Save model
+    logger.save_model(model, filename="fno_model.pt")
     
     # Evaluate
     predictions, targets = evaluate_model(model, test_loader, device)
     metrics = compute_regression_metrics(predictions, targets)
     
+    # Save predictions
+    logger.log_predictions(predictions, targets, split="fno_test")
+    
     print(f"\nFNO Results (Interpolation):")
     print(f"  Mean Relative Error: {metrics['mean_rel_error_pct']:.2f}% ± {metrics['std_rel_error_pct']:.2f}%")
     print(f"  Expected: ~28% (significantly worse than MLP's ~4%)")
     
-    return metrics
+    # Log metrics
+    logger.log_metrics({
+        "mean_rel_error_pct": metrics['mean_rel_error_pct'],
+        "std_rel_error_pct": metrics['std_rel_error_pct'],
+        "mse": metrics['mse'],
+        "rmse": metrics['rmse'],
+        "training_epochs": len(history['train_loss']),
+        "final_train_loss": history['train_loss'][-1],
+        "final_val_loss": history['val_loss'][-1] if history['val_loss'] else None,
+    }, category="fno")
+    
+    return metrics, history
 
 
-def run_physics_ablation(X_train, y_train, X_test, y_test, config, device):
+def run_physics_ablation(X_train, y_train, X_test, y_test, config, device, logger):
     """Run physics-informed features ablation experiment."""
     print("\n" + "="*60)
     print("ABLATION 2: Physics-Informed Features + Small MLP")
     print("="*60)
+    logger.log_message("Starting Physics-Informed ablation")
     
     phys_config = config['ablations']['physics_mlp']
     data_config = config['data']
@@ -195,8 +240,10 @@ def run_physics_ablation(X_train, y_train, X_test, y_test, config, device):
         hidden_dims=phys_config['hidden_dims']
     ).to(device)
     
-    print(f"Physics MLP Parameters: {count_parameters(model):,}")
+    n_params = count_parameters(model)
+    print(f"Physics MLP Parameters: {n_params:,}")
     print(f"Features: [A_max, energy, dom_freq, slope]")
+    logger.log_metrics({"n_parameters": n_params}, category="physics_model")
     
     # Train
     train_config = {
@@ -204,17 +251,37 @@ def run_physics_ablation(X_train, y_train, X_test, y_test, config, device):
         'lr': phys_config['lr'],
         'patience': 100
     }
-    model = train_model(model, train_loader, val_loader, train_config, device, "Physics-MLP")
+    model, history = train_model(model, train_loader, val_loader, train_config, device, "Physics-MLP", logger)
+    
+    # Save training history
+    logger.log_training_history(history, name="physics_training")
+    
+    # Save model
+    logger.save_model(model, filename="physics_model.pt")
     
     # Evaluate
     predictions, targets = evaluate_model(model, test_loader, device)
     metrics = compute_regression_metrics(predictions, targets)
     
+    # Save predictions
+    logger.log_predictions(predictions, targets, split="physics_test")
+    
     print(f"\nPhysics-Informed Results (Interpolation):")
     print(f"  Mean Relative Error: {metrics['mean_rel_error_pct']:.2f}% ± {metrics['std_rel_error_pct']:.2f}%")
     print(f"  Expected: ~28% (significantly worse than MLP's ~4%)")
     
-    return metrics
+    # Log metrics
+    logger.log_metrics({
+        "mean_rel_error_pct": metrics['mean_rel_error_pct'],
+        "std_rel_error_pct": metrics['std_rel_error_pct'],
+        "mse": metrics['mse'],
+        "rmse": metrics['rmse'],
+        "training_epochs": len(history['train_loss']),
+        "final_train_loss": history['train_loss'][-1],
+        "final_val_loss": history['val_loss'][-1] if history['val_loss'] else None,
+    }, category="physics")
+    
+    return metrics, history
 
 
 def main():
@@ -227,6 +294,12 @@ def main():
     set_seed(config['seed'])
     device = get_device()
     print(f"Using device: {device}")
+    
+    # Initialize logger
+    results_dir = Path(__file__).parent.parent / 'results'
+    logger = ExperimentLogger("ablations", base_dir=results_dir, use_timestamp=True)
+    logger.log_config(config)
+    logger.log_message(f"Starting Ablation experiments on device: {device}")
     
     # Generate data (same as L-Concept)
     print("\n=== Generating Data ===")
@@ -255,9 +328,15 @@ def main():
     )
     print(f"Test: {len(X_test)} samples")
     
+    # Log data stats
+    logger.log_metrics({
+        "n_train": len(X_train),
+        "n_test": len(X_test),
+    }, category="data")
+    
     # Run ablations
-    fno_metrics = run_fno_ablation(X_train, y_train, X_test, y_test, config, device)
-    physics_metrics = run_physics_ablation(X_train, y_train, X_test, y_test, config, device)
+    fno_metrics, fno_history = run_fno_ablation(X_train, y_train, X_test, y_test, config, device, logger)
+    physics_metrics, physics_history = run_physics_ablation(X_train, y_train, X_test, y_test, config, device, logger)
     
     # Summary
     print("\n" + "="*60)
@@ -277,26 +356,26 @@ def main():
     print("  - Complex architectures (FNO) in limited-data regimes")
     print("  - Hand-crafted physics features")
     
-    # Save results
-    results_dir = Path(__file__).parent.parent / 'results' / 'ablations'
-    results_dir.mkdir(parents=True, exist_ok=True)
+    # Log summary
+    logger.log_metrics({
+        "fno_error_pct": fno_metrics['mean_rel_error_pct'],
+        "physics_error_pct": physics_metrics['mean_rel_error_pct'],
+        "mlp_reference_error_pct": 4.0,  # From L-Concept
+        "fno_vs_mlp_ratio": fno_metrics['mean_rel_error_pct'] / 4.0,
+        "physics_vs_mlp_ratio": physics_metrics['mean_rel_error_pct'] / 4.0,
+    }, category="summary")
     
-    np.savez(
-        results_dir / 'results.npz',
-        fno_error=fno_metrics['mean_rel_error_pct'],
-        fno_std=fno_metrics['std_rel_error_pct'],
-        physics_error=physics_metrics['mean_rel_error_pct'],
-        physics_std=physics_metrics['std_rel_error_pct']
-    )
-    
-    print(f"\nResults saved to {results_dir}")
+    # Finalize logger
+    logger.finalize(status="completed")
     
     return {
         'fno': fno_metrics,
-        'physics': physics_metrics
+        'physics': physics_metrics,
+        'fno_history': fno_history,
+        'physics_history': physics_history,
+        'exp_dir': str(logger.exp_dir)
     }
 
 
 if __name__ == '__main__':
     main()
-

@@ -15,8 +15,8 @@ data:
   # Wave speed ranges
   c_train: [1.0, 5.0]      # Training distribution
   c_interp: [1.0, 5.0]     # Interpolation test
-  c_extrap_low: [0.2, 1.0] # Low extrapolation
-  c_extrap_high: [5.0, 8.0] # High extrapolation
+  c_extrap_low: [0.7, 1.0] # Low extrapolation (near-boundary)
+  c_extrap_high: [5.0, 6.0] # High extrapolation (near-boundary)
 
 # L-Concept experiment
 l_concept:

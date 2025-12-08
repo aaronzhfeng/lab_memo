@@ -1,0 +1,54 @@
+{
+  "metadata": {
+    "experiment_name": "l_concept",
+    "start_time": "2025-12-08T13:24:10.332276",
+    "end_time": "2025-12-08T13:24:15.884260",
+    "duration_seconds": 5.551984,
+    "status": "completed"
+  },
+  "metrics": {
+    "data": {
+      "n_train": 100,
+      "n_test_interp": 200,
+      "n_test_extrap_low": 200,
+      "n_test_extrap_high": 200,
+      "c_train_min": 0.5,
+      "c_train_max": 6.0
+    },
+    "model": {
+      "n_parameters": 3278849
+    },
+    "interp": {
+      "mean_rel_error_pct": "4.1283236",
+      "std_rel_error_pct": "3.09265",
+      "mse": "0.023442704",
+      "rmse": "0.1531101",
+      "target_pct": 5.0,
+      "passed": "True"
+    },
+    "extrap_low": {
+      "mean_rel_error_pct": "52.315628",
+      "std_rel_error_pct": "44.044956",
+      "mse": "0.052608795",
+      "rmse": "0.22936608"
+    },
+    "extrap_high": {
+      "mean_rel_error_pct": "56.497383",
+      "std_rel_error_pct": "23.333914",
+      "mse": "18.14017",
+      "rmse": "4.2591276"
+    },
+    "summary": {
+      "interp_error_pct": "4.1283236",
+      "extrap_low_error_pct": "52.315628",
+      "extrap_high_error_pct": "56.497383",
+      "overall_extrap_error_pct": "54.406506",
+      "training_epochs": 154,
+      "final_train_loss": 0.11499655619263649,
+      "final_val_loss": 0.06602971069514751
+    }
+  },
+  "training_epochs": {
+    "training": 154
+  }
+}

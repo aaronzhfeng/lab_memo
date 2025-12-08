@@ -1,0 +1,82 @@
+{
+  "metadata": {
+    "experiment_name": "l_forgetting",
+    "start_time": "2025-12-08T12:17:12.377684",
+    "end_time": "2025-12-08T12:17:43.155442",
+    "duration_seconds": 30.777758,
+    "status": "completed"
+  },
+  "metrics": {
+    "data": {
+      "n_train_per_task": 1000,
+      "n_test_per_task": 200,
+      "n_classes": 5,
+      "task_A_gamma": 0.1,
+      "task_B_gamma": 0.3,
+      "task_C_gamma": 0.6
+    },
+    "model": {
+      "n_parameters": 3279877
+    },
+    "baseline_trajectory": {
+      "after_task_A_acc_A": 1.0,
+      "after_task_A_acc_B": 1.0,
+      "after_task_A_acc_C": 0.985,
+      "after_task_B_acc_A": 0.99,
+      "after_task_B_acc_B": 0.995,
+      "after_task_B_acc_C": 0.965,
+      "after_task_C_acc_A": 0.97,
+      "after_task_C_acc_B": 0.99,
+      "after_task_C_acc_C": 0.98
+    },
+    "ewc_trajectory": {
+      "after_task_A_acc_A": 1.0,
+      "after_task_A_acc_B": 1.0,
+      "after_task_A_acc_C": 0.985,
+      "after_task_B_acc_A": 0.99,
+      "after_task_B_acc_B": 0.98,
+      "after_task_B_acc_C": 0.98,
+      "after_task_C_acc_A": 0.995,
+      "after_task_C_acc_B": 0.995,
+      "after_task_C_acc_C": 0.98
+    },
+    "baseline": {
+      "avg_accuracy": 0.98,
+      "forgetting_A": 0.030000000000000027,
+      "acc_A_before": 1.0,
+      "acc_A_after": 0.97,
+      "final_acc_A": 0.97,
+      "final_acc_B": 0.99,
+      "final_acc_C": 0.98
+    },
+    "ewc": {
+      "avg_accuracy": 0.9899999999999999,
+      "forgetting_A": 0.0050000000000000044,
+      "acc_A_before": 1.0,
+      "acc_A_after": 0.995,
+      "final_acc_A": 0.995,
+      "final_acc_B": 0.995,
+      "final_acc_C": 0.98,
+      "lambda": 100.0
+    },
+    "summary": {
+      "ewc_avg_accuracy": 0.9899999999999999,
+      "ewc_forgetting": 0.0050000000000000044,
+      "baseline_avg_accuracy": 0.98,
+      "baseline_forgetting": 0.030000000000000027,
+      "ewc_avg_pass": "True",
+      "ewc_forgetting_pass": true,
+      "ewc_improves_over_baseline": true,
+      "target_avg_accuracy": 0.85,
+      "target_forgetting": 0.05
+    }
+  },
+  "training_epochs": {
+    "baseline_task_A": 30,
+    "baseline_task_B": 30,
+    "baseline_task_C": 30,
+    "ewc_task_A": 30,
+    "ewc_task_B": 30,
+    "ewc_task_C": 30
+  }
+}
