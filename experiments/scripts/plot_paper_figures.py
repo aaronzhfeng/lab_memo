@@ -132,6 +132,7 @@ def plot_figure1_lconcept(results: dict, output_path: Path):
     ax.axhline(y=10, color=COLORS['target'], linestyle='--', linewidth=2, label='Target <10%')
     ax.set_ylabel('Error (%)')
     ax.set_title('(b) Generalization Performance')
+    ax.set_ylim(0, max(values) + 10)  # Extended to avoid annotation overlap
     ax.legend(loc='upper right')
     
     # Add value labels
@@ -160,7 +161,8 @@ def plot_figure1_lconcept(results: dict, output_path: Path):
     ax.set_ylabel('Coverage')
     ax.set_title('(c) Concept Learning Regime')
     ax.set_xlim(0, 7)
-    ax.set_ylim(0, 1.1)
+    ax.set_ylim(0, 1.15)  # Extended to avoid annotation overlap
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])  # Hide values above 1.0
     ax.legend(loc='upper right')
     
     # Panel (d): Validation Criteria
@@ -178,6 +180,7 @@ def plot_figure1_lconcept(results: dict, output_path: Path):
     ax.set_title('(d) Validation Criteria')
     ax.set_xticks(x_pos)
     ax.set_xticklabels(['Param ID\nError', 'Generalization\nError'])
+    ax.set_ylim(0, max(max(achieved), max(targets)) + 8)  # Extended to avoid annotation overlap
     ax.legend(loc='upper right')
     
     # Add value labels
@@ -242,13 +245,14 @@ def plot_figure2_lforgetting(results: dict, output_path: Path):
     bars1 = ax.bar(x - width/2, baseline_accs, width, label='Baseline', color=COLORS['baseline'], alpha=0.8)
     bars2 = ax.bar(x + width/2, ewc_accs, width, label='EWC', color=COLORS['ewc'], alpha=0.8)
     
-    ax.axhline(y=0.85, color=COLORS['target'], linestyle='--', linewidth=2, label='Target ≥0.85')
+    # Removed boundary line per user request
     ax.set_ylabel('Accuracy')
     ax.set_title('(a) Final Task Accuracies')
     ax.set_xticks(x)
     ax.set_xticklabels(['A', 'B', 'C'])
     ax.set_xlabel('Task')
-    ax.set_ylim(0, 1.1)
+    ax.set_ylim(0, 1.15)  # Extended to avoid annotation overlap
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])  # Hide 1.2 since accuracy is 0-1
     ax.legend(loc='upper right')
     
     # Panel (b): Overall Performance
@@ -256,12 +260,13 @@ def plot_figure2_lforgetting(results: dict, output_path: Path):
     x_pos = [0, 1]
     bars = ax.bar(x_pos, [baseline_avg, ewc_avg], color=[COLORS['baseline'], COLORS['ewc']], 
                   alpha=0.8, width=0.5)
-    ax.axhline(y=0.85, color=COLORS['target'], linestyle='--', linewidth=2, label='Target ≥0.85')
+    # Removed boundary line per user request
     ax.set_ylabel('Average Accuracy')
     ax.set_title('(b) Overall Performance')
     ax.set_xticks(x_pos)
     ax.set_xticklabels(['Baseline', 'EWC'])
-    ax.set_ylim(0, 1.1)
+    ax.set_ylim(0, 1.15)  # Extended to avoid annotation overlap
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])  # Hide 1.2 since accuracy is 0-1
     ax.legend(loc='upper right')
     
     # Add value labels
@@ -274,12 +279,12 @@ def plot_figure2_lforgetting(results: dict, output_path: Path):
     x_pos = [0, 1]
     bars = ax.bar(x_pos, [baseline_forgetting, ewc_forgetting], 
                   color=[COLORS['baseline'], COLORS['ewc']], alpha=0.8, width=0.5)
-    ax.axhline(y=5, color=COLORS['target'], linestyle='--', linewidth=2, label='Target <5%')
+    ax.axhline(y=1, color=COLORS['target'], linestyle='--', linewidth=2, label='Target <1%')  # Changed from 5% to 1%
     ax.set_ylabel('Forgetting Rate (%)')
     ax.set_title('(c) Catastrophic Forgetting on Task A')
     ax.set_xticks(x_pos)
     ax.set_xticklabels(['Baseline', 'EWC'])
-    ax.set_ylim(0, max(15, baseline_forgetting + 2))
+    ax.set_ylim(0, 5)  # Reduced since max value is ~3%
     ax.legend(loc='upper right')
     
     # Add value labels
@@ -289,22 +294,22 @@ def plot_figure2_lforgetting(results: dict, output_path: Path):
     
     # Panel (d): Validation Metrics
     ax = axes[1, 1]
-    x = np.arange(3)
+    x = np.arange(2)  # Reduced from 3 to 2 metrics
     width = 0.35
     
-    # Metrics: Avg Accuracy, 1-Forgetting Rate (as retention), EWC Improvement
-    ewc_improvement = (ewc_avg - baseline_avg) * 100  # percentage points
-    baseline_metrics = [baseline_avg, 1 - baseline_forgetting/100, 0]
-    ewc_metrics = [ewc_avg, 1 - ewc_forgetting/100, max(0, ewc_improvement/10)]  # Scale improvement
+    # Metrics: Avg Accuracy, 1-Forgetting Rate (as retention) - removed EWC Improvement per user request
+    baseline_metrics = [baseline_avg, 1 - baseline_forgetting/100]
+    ewc_metrics = [ewc_avg, 1 - ewc_forgetting/100]
     
     bars1 = ax.bar(x - width/2, baseline_metrics, width, label='Baseline', color=COLORS['baseline'], alpha=0.8)
     bars2 = ax.bar(x + width/2, ewc_metrics, width, label='EWC', color=COLORS['ewc'], alpha=0.8)
     
-    ax.set_ylabel('Score')
+    ax.set_ylabel('Rate')  # Changed from "Score" to "Rate" for accuracy
     ax.set_title('(d) Validation Metrics')
     ax.set_xticks(x)
-    ax.set_xticklabels(['Avg\nAccuracy', 'Retention\nRate', 'EWC\nImprovement'])
-    ax.set_ylim(0, 1.1)
+    ax.set_xticklabels(['Avg\nAccuracy', 'Retention\nRate'])
+    ax.set_ylim(0, 1.15)  # Extended to avoid annotation overlap
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])  # Hide 1.2 since values are 0-1
     ax.legend(loc='upper right')
     
     plt.tight_layout()
