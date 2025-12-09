@@ -6,7 +6,7 @@ These rules can be loaded into the MemoryStore to enable
 safety verification across different experimental contexts.
 """
 
-from typing import List
+from typing import Dict, List
 from ..core import SafetyRule, TypedParameter, ParameterType, Severity
 
 
@@ -227,6 +227,116 @@ def get_wave_equation_rules() -> List[SafetyRule]:
     ]
 
 
+def get_chemical_compatibility_rules() -> List[SafetyRule]:
+    """Get chemical compatibility safety rules."""
+    return [
+        SafetyRule(
+            name="BleachAmmoniaIncompatible",
+            inputs=[
+                TypedParameter("chemical_a", ParameterType.STRING),
+                TypedParameter("chemical_b", ParameterType.STRING),
+            ],
+            description="Bleach and ammonia produce toxic chloramine gas",
+            condition="mixing chemicals",
+            constraint="not ((chemical_a == 'bleach' and chemical_b == 'ammonia') or (chemical_a == 'ammonia' and chemical_b == 'bleach'))",
+            severity=Severity.CRITICAL,
+            relevance_cues=["bleach", "ammonia", "toxic", "mixing"],
+            domain_tags=["chemistry", "safety"],
+        ),
+        SafetyRule(
+            name="AcidBaseNeutralization",
+            inputs=[
+                TypedParameter("chemical_a", ParameterType.STRING),
+                TypedParameter("chemical_b", ParameterType.STRING),
+                TypedParameter("is_acid_a", ParameterType.BOOLEAN),
+                TypedParameter("is_base_b", ParameterType.BOOLEAN),
+            ],
+            description="Mixing strong acids and bases causes violent reaction",
+            condition="combining acid and base",
+            constraint="not (is_acid_a and is_base_b)",
+            severity=Severity.WARNING,
+            relevance_cues=["acid", "base", "neutralization", "exothermic"],
+            domain_tags=["chemistry", "safety"],
+        ),
+        SafetyRule(
+            name="WaterReactiveMetals",
+            inputs=[
+                TypedParameter("metal", ParameterType.STRING),
+                TypedParameter("has_water", ParameterType.BOOLEAN),
+            ],
+            description="Alkali metals react violently with water",
+            condition="metal near water",
+            constraint="not (metal in ['sodium', 'potassium', 'lithium'] and has_water)",
+            severity=Severity.CRITICAL,
+            relevance_cues=["sodium", "potassium", "lithium", "water", "reactive"],
+            domain_tags=["chemistry", "safety"],
+        ),
+        SafetyRule(
+            name="OxidizerFuelSeparation",
+            inputs=[
+                TypedParameter("has_oxidizer", ParameterType.BOOLEAN),
+                TypedParameter("has_fuel", ParameterType.BOOLEAN),
+                TypedParameter("distance", ParameterType.FLOAT),
+            ],
+            description="Keep oxidizers and fuels separated",
+            condition="storing chemicals",
+            constraint="not (has_oxidizer and has_fuel) or distance >= 3.0",
+            severity=Severity.ERROR,
+            relevance_cues=["oxidizer", "fuel", "separation", "storage"],
+            domain_tags=["chemistry", "safety"],
+        ),
+    ]
+
+
+# Chemical incompatibility database
+INCOMPATIBLE_CHEMICALS = {
+    ("bleach", "ammonia"): "Produces toxic chloramine gas",
+    ("bleach", "vinegar"): "Produces toxic chlorine gas",
+    ("hydrogen_peroxide", "vinegar"): "Produces peracetic acid",
+    ("sodium", "water"): "Violent reaction, produces hydrogen gas",
+    ("potassium", "water"): "Violent reaction, produces hydrogen gas",
+    ("sulfuric_acid", "sodium_hydroxide"): "Violent exothermic reaction",
+    ("nitric_acid", "organic_solvents"): "Fire/explosion hazard",
+}
+
+
+def check_chemical_compatibility(
+    chemicals: List[str],
+) -> List[Dict[str, str]]:
+    """
+    Check if a list of chemicals are compatible.
+    
+    Args:
+        chemicals: List of chemical names
+        
+    Returns:
+        List of incompatibility warnings
+    """
+    warnings = []
+    chemicals_lower = [c.lower().replace(" ", "_") for c in chemicals]
+    
+    for i, chem_a in enumerate(chemicals_lower):
+        for chem_b in chemicals_lower[i+1:]:
+            # Check both orderings
+            key1 = (chem_a, chem_b)
+            key2 = (chem_b, chem_a)
+            
+            if key1 in INCOMPATIBLE_CHEMICALS:
+                warnings.append({
+                    "chemicals": [chem_a, chem_b],
+                    "reason": INCOMPATIBLE_CHEMICALS[key1],
+                    "severity": "critical",
+                })
+            elif key2 in INCOMPATIBLE_CHEMICALS:
+                warnings.append({
+                    "chemicals": [chem_a, chem_b],
+                    "reason": INCOMPATIBLE_CHEMICALS[key2],
+                    "severity": "critical",
+                })
+    
+    return warnings
+
+
 def get_all_rules() -> List[SafetyRule]:
     """Get all pre-defined safety rules."""
     rules = []
@@ -234,6 +344,7 @@ def get_all_rules() -> List[SafetyRule]:
     rules.extend(get_physics_rules())
     rules.extend(get_robotics_rules())
     rules.extend(get_wave_equation_rules())
+    rules.extend(get_chemical_compatibility_rules())
     return rules
 
 

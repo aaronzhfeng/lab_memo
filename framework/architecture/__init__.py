@@ -24,6 +24,12 @@ from .verifier import (
     Verifier,
 )
 
+from .llm import (
+    LLMConfig,
+    LLMPlanner,
+    LLMRetriever,
+)
+
 __all__ = [
     # Planner
     "PlanStep",
@@ -38,5 +44,9 @@ __all__ = [
     "Violation",
     "VerificationResult",
     "Verifier",
+    # LLM
+    "LLMConfig",
+    "LLMPlanner",
+    "LLMRetriever",
 ]
 
