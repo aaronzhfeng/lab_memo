@@ -30,17 +30,23 @@ We validate these principles through neural operator experiments on wave equatio
 lab_memo/
 ├── paper/                      # Published paper
 │   └── LabMemo_Paper.pdf
-├── experiments/                # Experiment code
-│   ├── src/                    # Core modules
+├── experiments/                # Proof-of-concept validation
+│   ├── src/                    # Neural operator modules
 │   │   ├── data/               # Wave equation data generation
 │   │   ├── models/             # MLP, FNO, Physics-MLP
 │   │   ├── training/           # Trainer, EWC implementation
 │   │   └── utils/              # Metrics, logging, seeding
 │   ├── scripts/                # Experiment runners
 │   ├── configs/                # Hyperparameter configs
-│   ├── results/                # Saved experiment outputs
 │   └── figures/                # Generated figures
-└── README.md
+├── framework/                  # LabMemo Framework (Planner-Selector-Verifier)
+│   ├── core/                   # Concept schemas, types, memory store
+│   ├── architecture/           # Planner, Selector, Verifier, LLM
+│   ├── operations/             # MemoryWriter, MemoryReader
+│   ├── safety/                 # 19 safety rules, digital twin
+│   └── integration/            # Bridge to experiments
+├── examples/                   # Demo scripts
+└── tests/                      # Integration tests
 ```
 
 ## Quick Start
@@ -83,6 +89,55 @@ python scripts/run_ablations.py
 ```bash
 python scripts/plot_paper_figures.py
 python scripts/plot_extended_analysis.py
+```
+
+## Framework
+
+The `framework/` folder contains the full **Planner-Selector-Verifier** architecture described in the paper.
+
+### Quick Start
+
+```python
+from framework import (
+    MemoryStore, Concept, ConceptType,
+    Planner, Selector, Verifier,
+)
+
+# Create memory and components
+store = MemoryStore()
+planner = Planner(store)
+verifier = Verifier(store)
+
+# Store a concept
+concept = Concept(
+    name="WaveSpeedIdentification",
+    concept_type=ConceptType.PROCEDURE,
+    description="Identify wave speed from spatiotemporal data",
+)
+store.write(concept)
+
+# Create and verify a plan
+plan = planner.create_plan("Identify wave speed from measurements")
+result = verifier.verify_plan(plan)
+print(f"Safe to execute: {result.is_safe}")
+```
+
+### Features
+
+| Component | Description |
+|-----------|-------------|
+| **MemoryStore** | Additive concept storage with indexing |
+| **Planner** | Goal → Plan decomposition |
+| **Selector** | Multi-criteria concept retrieval |
+| **Verifier** | Safety + type verification |
+| **MemoryWriter** | Auto-distill experiments → concepts |
+| **DigitalTwin** | Simulate plans before execution |
+| **19 Safety Rules** | Chemistry, physics, robotics, wave equations |
+
+### End-to-End Demo
+
+```bash
+python examples/demo.py
 ```
 
 ## Experiments
